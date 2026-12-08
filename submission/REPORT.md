@@ -62,23 +62,23 @@ Nhóm GRPO `pack_damage-0116` cho thấy std mẫu khuếch đại advantage c�
 | DAPO | 60 (gen 80, dùng lại) | 0,8056 | 0,0 | 0,0628 | 0,0 | 0,9583 |
 
 **`frac_reward_zero_std` so với dự đoán:**
-- **GRPO**: bước 1 đo được 0,25 (1/4 nhóm), dự đoán 0,423. Mỗi bước chỉ có 4 nhóm nên giá trị đo chỉ nhận các mức 0; 0,25; 0,5…, rất nhiễu. Trung bình 5 bước đầu là 0,35 (`manifest.json` → `train.grpo.first5`), gần với dự đoán. Sau đó tỷ lệ tăng dần: trung bình 30 generation là 0,567 và 5 generation cuối đều bằng 1,0. Lý do là model học xong (correctness = 1,0), p tiến về 1 nên cả nhóm cùng đúng và không còn tín hiệu.
+- **GRPO**: bước 1 đo được 0,25 (1/4 nhóm), dự đoán 0,423. Mỗi bước chỉ có 4 nhóm nên giá trị đo chỉ nhận các mức 0; 0,25; 0,5…, rất nhiễu. Trung bình 5 bước đầu là 0,35 (`manifest.json` → `train.grpo.first5`), gần với dự đoán. Sau đó tỷ lệ tăng dần: trung bình 30 generation là 0,567; generation 26–27 còn 0,25 và 0,5, rồi 3 generation cuối (bước 55–60) đều bằng 1,0 (`manifest.json` → `train.grpo.last5` = 1,0). Lý do là model học xong (correctness = 1,0), p tiến về 1 nên cả nhóm cùng đúng và không còn tín hiệu.
 - **DAPO**: bước 1 đo được 0,0, dự đoán 0,028, khớp. 8 generation đầu có `ds/signal_rate` = 1,0. Về sau model giải đúng gần hết tập train, nên Dynamic Sampling phải sinh đủ 3 vòng ở 24/30 generation. Có 3 lần `signal_rate` = 0 (bước 43, 45, 53), tức batch phải bù hoàn toàn bằng nhóm zero-std. Tổng cộng sinh **252 nhóm qua 80 vòng** để có 120 vị trí trong batch. `signal_rate` trung bình là 0,592. Log `frac_reward_zero_std` của DAPO tính trên mọi vòng sinh, nên giá trị lẻ như 0,6944 ở bước 20 là trung bình của nhiều vòng.
 
-**Rollout reuse (`num_iterations = 2`):** mỗi generation dùng cho 2 bước update. Ở bước đầu tiên ngay sau khi sinh, policy hiện tại trùng policy sinh rollout nên ratio = 1, không token nào bị clip. Đo được: `clip_ratio/region_mean` trung bình đúng bằng **0,0 ở mọi bước sinh mới** của cả hai profile, và bằng **0,0042 (GRPO) và 0,0050 (DAPO) ở các bước dùng lại**. Bước dùng lại cũng nhanh hơn vì không phải sinh (GUIDE: 9–12 s so với 19–27 s).
+**Rollout reuse (`num_iterations = 2`):** mỗi generation dùng cho 2 bước update. Ở bước đầu tiên ngay sau khi sinh, policy hiện tại trùng policy sinh rollout nên ratio = 1, không token nào bị clip. Đo được: `clip_ratio/region_mean` trung bình đúng bằng **0,0 ở mọi bước sinh mới** của cả hai profile, và bằng **0,0042 (GRPO) và 0,0050 (DAPO) ở các bước dùng lại**. Bước dùng lại cũng nhanh hơn vì không phải sinh: `step_time` trung bình GRPO 23,8 s (bước sinh mới) so với 10,8 s (bước dùng lại), DAPO 39,3 s so với 11,0 s (`*_log.jsonl`). DAPO chậm hơn ở bước sinh mới vì Dynamic Sampling có thể sinh tới 3 vòng.
 
 **Entropy:**
-- GRPO dao động 0,07–0,24 rồi giảm về 0,014–0,116 ở 3 generation cuối.
-- DAPO tăng lên đỉnh 0,248 (bước 25) nhờ Clip-Higher cho token có advantage dương được tăng xác suất thêm. Sau đó entropy sụp xuống 0,017–0,089 từ bước 41 trở đi, cùng lúc correctness đạt 1,0 trên tập train.
+- GRPO dao động 0,065–0,242 (đỉnh ở bước 43) rồi giảm về 0,013–0,116 ở 3 generation cuối (thấp nhất 0,0129 ở bước 58).
+- DAPO tăng lên đỉnh 0,248 (bước 25). Giả thuyết: Clip-Higher (cận trên 1,28) cho token có advantage dương được tăng xác suất nhiều hơn nên giữ entropy cao hơn; run này không có ablation nên chưa kết luận được (cần `configs/ablation/clip_higher.yaml`). Sau đó entropy sụp xuống 0,017–0,089 từ bước 41 trở đi, cùng lúc correctness đạt 1,0 trên tập train.
 
 **`completions/clipped_ratio` (completion bị cắt ở 128 token):**
-- GRPO có 4 lần khác 0 (bước 35, 37, 43, 51; tối đa 0,0625).
+- GRPO khác 0 ở 4 generation, tức 8 bước log (35–38, 43–44, 51–52; tối đa 0,0625).
 - DAPO có 3 lần khác 0 (bước 13: 0,0625; bước 19: 0,0243; bước 31: 0,0104), và lần nào cũng đi kèm `rewards/overlong_penalty/mean` âm (−0,0625; −0,0243; −0,0104).
 - Trên held-out: tỷ lệ bị cắt của GRPO là 0,009, của DAPO là 0,001. Độ dài trung bình GRPO 61,3 token, DAPO 51,8 token (`results/metrics.json`).
 
 **Tách các thành phần reward** (reward = correctness + format 0,1 + phạt độ dài với DAPO):
 - Format reward gần như hằng số 0,1. Giá trị thấp nhất là 0,0906 (GRPO bước 43) và 0,0938 (DAPO bước 13), nên format gần như không tạo chênh lệch trong nhóm.
-- Phạt độ dài chỉ khác 0 ở 6 bước của DAPO (thấp nhất −0,0625) và kéo độ dài trung bình từ 53,9 (bước 31) về 40,6 (bước 59). Với GRPO, không có phạt nên độ dài giữ ở mức 45,4 (bước 59).
+- Phạt độ dài chỉ khác 0 ở 6 bước của DAPO (thấp nhất −0,0625). Độ dài trung bình DAPO đi từ 53,9 (bước 31) về 40,6 (bước 59), còn GRPO không có phạt vẫn ở 45,4 (bước 59). Vì phạt rất nhỏ và hiếm, chưa thể nói phạt độ dài là nguyên nhân làm DAPO ngắn hơn; loss theo token và mask completion bị cắt cũng có thể góp phần. Cần ablation `configs/ablation/overlong.yaml` để tách.
 - Ví dụ DAPO bước 59: reward 1,0583 = correctness 0,9583 + format 0,1 + phạt 0. Ví dụ GRPO bước 30: reward 1,0375 = 0,9375 + 0,1. Gần như toàn bộ tín hiệu học đến từ correctness.
 
 ## 4. Dev, threshold, held-out và quyết định
@@ -128,7 +128,7 @@ Threshold được chọn theo yêu cầu nghiệp vụ, không chỉnh để v�
 - `two_channels-0049`, DAPO, `sample_idx` 2 (đáp án 134). Model trả `39 - 10 = 29\nĐáp số: 29`, tức **chép nguyên ví dụ few-shot** trong prompt thay vì giải đề "nhập 66 và 90, xuất 11 và 11". Đây là lỗi của chính checkpoint được chọn.
 - `two_channels-0009`, cả GRPO và DAPO, `sample_idx` 0 (đáp án 1119). Model đọc sai số 608 thành 1008: `1008 + 100 = 1108`, `1827 - 1108 = 719`. Đây là lỗi chép toán hạng, không phải lỗi phép tính.
 
-DAPO có 25/1.000 dòng sai, GRPO có 42/1.000 dòng sai; mọi lỗi đều thuộc dạng sai giá trị chứ không phải sai format.
+DAPO có 25/1.000 dòng sai, trong đó 24 dòng sai giá trị và 1 dòng không có dòng C1 hợp lệ vì bị cắt ở 128 token (`two_sites-0065`, `sample_idx` 3). GRPO có 42/1.000 dòng sai, trong đó 33 dòng sai giá trị và 9 dòng không có dòng C1 hợp lệ: 8 dòng bị cắt (ví dụ `two_channels-0049`, `sample_idx` 0) và 1 dòng thiếu `Đáp số` (`two_sites-0071`, `sample_idx` 2). Nguồn: chấm lại `results/own/heldout.jsonl` bằng `verify_final_line` và `parse_final_line`.
 
 **Giới hạn của CI:**
 1. Bootstrap chỉ lấy mẫu lại **bài** trong mỗi họ. CI không phản ánh nhiễu do seed train (chỉ một run, seed 22), seed decoding (cố định 2222) hay việc chọn adapter ở bước 60.
